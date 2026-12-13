@@ -84,7 +84,9 @@ pwsh-analyze:
 
 # Check the example function files as CI does: YAML that Terraform reads as meant and that fits the
 # schema (ldo and LibreDevOpsHelpers, side by side), and a body that parses as KQL. Needs uv and
-# LibreDevOpsHelpers 3.4.1 or later (just update-ldo-pwsh).
+# LibreDevOpsHelpers 3.4.1 or later (just update-ldo-pwsh). The extension lets Windows PowerShell
+# run the script file just writes.
+[extension(".ps1")]
 functions:
     #!/usr/bin/env pwsh
     Set-StrictMode -Version Latest
