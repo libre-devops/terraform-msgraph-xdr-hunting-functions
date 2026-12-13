@@ -1,0 +1,6 @@
+id: TriageHelpers
+name: TriageHelpers
+path: triage
+body: |
+  AlertInfo
+  | where Timestamp > ago(1d)

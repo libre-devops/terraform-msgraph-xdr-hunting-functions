@@ -1,0 +1,10 @@
+name: LdoKerberosTicketsForAccount
+description: Kerberos service ticket requests made by one account, for a Kerberoasting triage.
+path: identity/kerberos
+parameters:
+  - name: account
+    type: string
+body: |
+  IdentityLogonEvents
+  | where Protocol == "Kerberos" and AccountName =~ account
+  | project Timestamp, AccountName, DeviceName, DestinationDeviceName, ActionType

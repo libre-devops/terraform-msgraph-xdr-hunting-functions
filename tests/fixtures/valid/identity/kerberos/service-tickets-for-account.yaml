@@ -1,0 +1,8 @@
+name: ServiceTicketsForAccount
+description: Kerberos service ticket requests made by one account.
+parameters:
+  - name: account
+    type: string
+body: |
+  IdentityLogonEvents
+  | where Protocol == "Kerberos" and AccountName =~ account

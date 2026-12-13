@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/libre-devops/terraform-msgraph-xdr-hunting-functions/main/schema/hunting-function.schema.json",
+  "title": "Defender XDR saved hunting function",
+  "description": "One saved advanced hunting function, as the terraform-msgraph-xdr-hunting-functions module reads it. The module checks the same rules at plan time; this file is for editors and CI.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "body"
+  ],
+  "properties": {
+    "id": {
+      "description": "The function's fixed id. Defaults to the file name without its extension.",
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,99}$"
+    },
+    "name": {
+      "description": "The name queries call the function by: letters, numbers and underscores, not starting with a number, and not an advanced hunting table or built-in function.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "description": {
+      "description": "What the function returns and when to use it.",
+      "type": "string"
+    },
+    "path": {
+      "description": "The folder the Defender portal shows the function in. Defaults to the folders between the functions directory and the file.",
+      "type": "string"
+    },
+    "parameters": {
+      "description": "The function's parameters, in the order queries pass them.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "type": {
+            "description": "A Kusto scalar type, in lower case. (The module also accepts other cases and sends the type in lower case.)",
+            "type": "string",
+            "enum": [
+              "bool",
+              "boolean",
+              "date",
+              "datetime",
+              "decimal",
+              "double",
+              "dynamic",
+              "guid",
+              "int",
+              "long",
+              "real",
+              "string",
+              "time",
+              "timespan"
+            ]
+          },
+          "default": {
+            "description": "The value used when a query leaves the parameter out, written as the function's signature would write it.",
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        }
+      }
+    },
+    "body": {
+      "description": "The function's KQL.",
+      "type": "string",
+      "minLength": 1
+    },
+    "metadata": {
+      "description": "The analyst's own notes (owner, review date, references). Reported in the module's outputs, never sent to Graph.",
+      "type": "object"
+    }
+  }
+}

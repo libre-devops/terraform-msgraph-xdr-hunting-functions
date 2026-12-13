@@ -1,0 +1,7 @@
+name: LdoCanaryFunction
+description: >-
+  A canary that returns nothing: it looks for a file name that cannot exist, so applying the example
+  creates a function no query depends on.
+body: |
+  DeviceFileEvents
+  | where FileName == "ldo-canary-function-never-matches.exe"

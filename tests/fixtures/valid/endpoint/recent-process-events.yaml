@@ -1,0 +1,17 @@
+name: RecentProcessEvents
+description: >-
+  Process events on one device over a window, newest first, with the columns a triage needs.
+parameters:
+  - name: device
+    type: string
+  - name: lookback
+    type: Timespan
+    default: 1d
+body: |
+  DeviceProcessEvents
+  | where Timestamp > ago(lookback) and DeviceName =~ device
+  | project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName
+  | order by Timestamp desc
+metadata:
+  owner: soc-engineering
+  review_by: "2027-06-30"
