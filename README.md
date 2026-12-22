@@ -98,9 +98,8 @@ tell what it returns.
 
 - **The API is beta, and new.** Saved functions first appeared in Microsoft's Graph documentation
   in December 2026. `api_version` moves to `v1.0` when Microsoft promotes it.
-- **Not yet applied to a real tenant.** The plan-time tests prove what the module sends; they
-  cannot prove what Graph accepts. Run the minimal example against a test tenant before you rely on
-  it, and open an issue with anything Graph refuses.
+- **Graph does not save most functions yet.** See [what the beta API does](#what-the-beta-api-does)
+  before you rely on this module.
 - **Every function is shared with the organisation.** Graph requires that of an application, and
   a function's sharing cannot change after it is created.
 - **Last write wins.** Graph keeps no version on a function, so a change made in the portal is
@@ -112,6 +111,22 @@ tell what it returns.
   tenant, and every query that calls it stops working.
 - **Permission:** the identity Terraform runs as needs Microsoft Graph's
   `ThreatHunting.ReadWrite.All`, and, signed in as a person, Defender access to advanced hunting.
+
+## What the beta API does
+
+Tried on a live tenant on 22 December 2026, signed in as an application with
+`ThreatHunting.ReadWrite.All`:
+
+| Function | What Graph does |
+| -------- | --------------- |
+| KQL that uses no table and no parameters, such as `print x = 1` | Creates, updates and deletes it |
+| KQL that names a table | Refuses it: `400 Bad Request`, with no reason. Microsoft's own [example](https://learn.microsoft.com/en-us/graph/api/security-post-huntingsavedfunctions?view=graph-rest-beta) is refused too |
+| Any parameter, with or without a default | Refuses it: the same `400` |
+
+The same tables answer the same application through `runHuntingQuery`, and the Defender portal saves
+`DeviceFileEvents | take 1` as a shared function in the same tenant. So the fault is in saving
+through Graph, for an application at least; a signed-in user has not been tried. Until it is fixed,
+both examples fail to apply. A folder can be cleared with an empty `path`; Graph refuses a `null` one.
 
 ## Usage
 
