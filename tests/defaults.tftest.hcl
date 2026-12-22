@@ -103,6 +103,68 @@ run "hcl_functions_join_the_directory" {
   expect_failures = [check.functions_described]
 }
 
+run "adds_a_let_line_for_each_table" {
+  command = plan
+
+  variables {
+    additional_tables = ["SecurityIncident"]
+    functions = {
+      plain    = { name = "Plain", description = "x", body = "DeviceInfo | join (DeviceFileEvents) on DeviceId" }
+      params   = { name = "Params", description = "x", body = "DeviceInfo | where DeviceName =~ device", parameters = [{ name = "device", type = "string", default = "'x'" }] }
+      sentinel = { name = "Sentinel", description = "x", body = "SecurityIncident | take 1" }
+      own      = { name = "Own", description = "x", body = "let DeviceInfo = datatable(a:int)[1];\nDeviceInfo" }
+      quoted   = { name = "Quoted", description = "x", body = "print t = 'DeviceInfo', u = table('DeviceInfo')" }
+      longer   = { name = "Longer", description = "x", body = "MyDeviceInfo2()" }
+    }
+  }
+
+  assert {
+    condition     = msgraph_resource.this["plain"].body.body == "// Added by Terraform so that Graph saves this function: see the module's README.\nlet DeviceFileEvents = table('DeviceFileEvents');\nlet DeviceInfo = table('DeviceInfo');\nDeviceInfo | join (DeviceFileEvents) on DeviceId"
+    error_message = "Each table should get a let line, above the KQL as written."
+  }
+
+  assert {
+    condition     = strcontains(msgraph_resource.this["params"].body.body, "let DeviceInfo = union isfuzzy=true table('LdoNoSuchTable'), table('DeviceInfo');\nDeviceInfo | where DeviceName =~ device")
+    error_message = "A function with parameters should get the form that lets a parameter through."
+  }
+
+  assert {
+    condition     = strcontains(msgraph_resource.this["sentinel"].body.body, "let SecurityIncident = table('SecurityIncident');")
+    error_message = "additional_tables should be given a let line too."
+  }
+
+  assert {
+    condition     = alltrue([for k in ["own", "quoted", "longer"] : !strcontains(msgraph_resource.this[k].body.body, "Added by Terraform")])
+    error_message = "A table the body defines, a name in quotes, and a longer name should be left alone."
+  }
+}
+
+run "workaround_opts_out" {
+  command = plan
+
+  variables {
+    graph_save_workaround = false
+    functions             = { plain = { name = "Plain", description = "x", body = "DeviceInfo" } }
+  }
+
+  assert {
+    condition     = msgraph_resource.this["plain"].body.body == "DeviceInfo"
+    error_message = "With the workaround off, the KQL should be sent as written."
+  }
+}
+
+run "bare_text_default_fails_the_plan" {
+  command = plan
+
+  variables {
+    functions = {
+      bare = { name = "Bare", description = "x", body = "DeviceInfo", parameters = [{ name = "device", type = "string", default = "x" }] }
+    }
+  }
+
+  expect_failures = [terraform_data.schema_guard]
+}
+
 run "unreadable_files_fail_the_plan" {
   command = plan
 

@@ -89,7 +89,7 @@ The plan fails with every problem in every file at once, each naming the file:
   of an advanced hunting table or built-in function, which the saved function would hide
 - a missing or empty body
 - parameters that are not a list, a parameter without a Kusto name, a type that is not a Kusto
-  scalar type, or a parameter declared twice
+  scalar type, a text default without KQL's quotes, or a parameter declared twice
 
 A function without a description deploys, with a warning: an analyst browsing the portal cannot
 tell what it returns.
@@ -98,8 +98,8 @@ tell what it returns.
 
 - **The API is beta, and new.** Saved functions first appeared in Microsoft's Graph documentation
   in December 2026. `api_version` moves to `v1.0` when Microsoft promotes it.
-- **Graph does not save most functions yet.** See [what the beta API does](#what-the-beta-api-does)
-  before you rely on this module.
+- **The module adds lines above your KQL,** so that Graph beta saves it. You will see them in the
+  portal. See [what the beta API does](#what-the-beta-api-does).
 - **Every function is shared with the organisation.** Graph requires that of an application, and
   a function's sharing cannot change after it is created.
 - **Last write wins.** Graph keeps no version on a function, so a change made in the portal is
@@ -114,19 +114,28 @@ tell what it returns.
 
 ## What the beta API does
 
-Tried on a live tenant on 22 December 2026, signed in as an application with
-`ThreatHunting.ReadWrite.All`:
+Found by saving, running and deleting functions on a live tenant on 22 December 2026, signed in as an
+application. Each is a fault in Graph beta, and may be fixed without notice.
 
-| Function | What Graph does |
-| -------- | --------------- |
-| KQL that uses no table and no parameters, such as `print x = 1` | Creates, updates and deletes it |
-| KQL that names a table | Refuses it: `400 Bad Request`, with no reason. Microsoft's own [example](https://learn.microsoft.com/en-us/graph/api/security-post-huntingsavedfunctions?view=graph-rest-beta) is refused too |
-| Any parameter, with or without a default | Refuses it: the same `400` |
+| What Graph does | What the module does |
+| --------------- | -------------------- |
+| Refuses a function that names a table, with `400 Bad Request` and no reason. Microsoft's own [example](https://learn.microsoft.com/en-us/graph/api/security-post-huntingsavedfunctions?view=graph-rest-beta) is refused | Adds `let DeviceFileEvents = table('DeviceFileEvents');` above the KQL for each table, which Graph accepts |
+| Refuses a function that uses one of its own parameters, the same way | Adds `let DeviceFileEvents = union isfuzzy=true table('LdoNoSuchTable'), table('DeviceFileEvents');` instead. The table that does not exist makes Graph accept a name it cannot place, and is left out when the function runs |
+| Refuses a text default without KQL's quotes | Fails the plan. Write `default: "'x'"` |
+| Refuses a `null` path | Sends an empty one, which clears the folder |
 
-The same tables answer the same application through `runHuntingQuery`, and the Defender portal saves
-`DeviceFileEvents | take 1` as a shared function in the same tenant. So the fault is in saving
-through Graph, for an application at least; a signed-in user has not been tried. Until it is fixed,
-both examples fail to apply. A folder can be cleared with an empty `path`; Graph refuses a `null` one.
+Your KQL is not changed, and the functions return the same results. Three things still fail, and the
+only sign is the `400`:
+
+- **A table the module does not know.** List Microsoft Sentinel and custom tables in
+  `additional_tables`.
+- **A parameter used outside a query on a table,** such as `let d = tolower(device);` or
+  `print device`. Use it inside the query: `| where DeviceName == tolower(device)`.
+- **A call to another saved function, or `invoke FileProfile()`.**
+
+In a function with parameters, Graph does not notice a misspelt column when it saves. The function
+fails when it is run, so run it once after a change. `graph_save_workaround = false` sends the KQL as
+you wrote it.
 
 ## Usage
 

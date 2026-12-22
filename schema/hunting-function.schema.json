@@ -64,7 +64,7 @@
             ]
           },
           "default": {
-            "description": "The value used when a query leaves the parameter out, written as the function's signature would write it.",
+            "description": "The value used when a query leaves the parameter out, written as KQL writes it: 1d, 5, true. Text needs KQL's own quotes inside the YAML ones, such as \"'x'\".",
             "type": [
               "string",
               "number",

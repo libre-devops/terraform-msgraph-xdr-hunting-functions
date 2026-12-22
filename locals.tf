@@ -20,20 +20,29 @@ locals {
 
   # Advanced hunting's own tables and built-in functions. A saved function with one of these names
   # would hide the table or function from every query and rule that uses it, so the plan refuses it.
-  reserved_names = [
-    "AADSignInEventsBeta", "AADSpnSignInEventsBeta", "AIAgentsInfo", "AlertEvidence", "AlertInfo",
-    "BehaviorEntities", "BehaviorInfo", "CloudAppEvents", "CloudAuditEvents", "CloudProcessEvents",
-    "CloudStorageAggregatedEvents", "DeviceEvents", "DeviceFileCertificateInfo", "DeviceFileEvents",
-    "DeviceImageLoadEvents", "DeviceInfo", "DeviceLogonEvents", "DeviceNetworkEvents",
-    "DeviceNetworkInfo", "DeviceProcessEvents", "DeviceRegistryEvents", "DeviceTvmInfoGathering",
-    "DeviceTvmSecureConfigurationAssessment", "DeviceTvmSoftwareInventory",
-    "DeviceTvmSoftwareVulnerabilities", "DeviceTvmSoftwareVulnerabilitiesKB", "EmailAttachmentInfo",
+  table_names = [
+    "AADSignInEventsBeta", "AADSpnSignInEventsBeta", "AIAgentsInfo", "AgentsInfo", "AlertEvidence",
+    "AlertInfo", "BehaviorEntities", "BehaviorInfo", "CallActivityEvents", "CampaignInfo",
+    "CloudAppEvents", "CloudAuditEvents", "CloudDnsEvents", "CloudKeyVaultEvents",
+    "CloudPolicyEnforcementEvents", "CloudProcessEvents", "CloudStorageAggregatedEvents",
+    "DataSecurityBehaviors", "DataSecurityEvents", "DeviceBaselineComplianceAssessment",
+    "DeviceBaselineComplianceAssessmentKB", "DeviceBaselineComplianceProfiles", "DeviceEvents",
+    "DeviceFileCertificateInfo", "DeviceFileEvents", "DeviceImageLoadEvents", "DeviceInfo",
+    "DeviceLogonEvents", "DeviceNetworkEvents", "DeviceNetworkInfo", "DeviceProcessEvents",
+    "DeviceRegistryEvents", "DeviceTvmBrowserExtensions", "DeviceTvmBrowserExtensionsKB",
+    "DeviceTvmCertificateInfo", "DeviceTvmHardwareFirmware", "DeviceTvmInfoGathering",
+    "DeviceTvmInfoGatheringKB", "DeviceTvmSecureConfigurationAssessment",
+    "DeviceTvmSecureConfigurationAssessmentKB", "DeviceTvmSoftwareEvidenceBeta",
+    "DeviceTvmSoftwareInventory", "DeviceTvmSoftwareVulnerabilities",
+    "DeviceTvmSoftwareVulnerabilitiesKB", "DisruptionAndResponseEvents", "EmailAttachmentInfo",
     "EmailEvents", "EmailPostDeliveryEvents", "EmailUrlInfo", "EntraIdSignInEvents",
-    "EntraIdSpnSignInEvents", "FileMaliciousContentInfo", "IdentityDirectoryEvents", "IdentityInfo",
-    "IdentityLogonEvents", "IdentityQueryEvents", "MessageEvents", "MessagePostDeliveryEvents",
-    "MessageUrlInfo", "UrlClickEvents",
-    "AssignedIPAddresses", "DeviceFromIP", "FileProfile", "SeenBy",
+    "EntraIdSpnSignInEvents", "ExposureGraphEdges", "ExposureGraphNodes",
+    "FileMaliciousContentInfo", "GraphAPIAuditEvents", "IdentityAccountInfo",
+    "IdentityDirectoryEvents", "IdentityEvents", "IdentityInfo", "IdentityLogonEvents",
+    "IdentityQueryEvents", "MessageContents", "MessageEvents", "MessagePostDeliveryEvents",
+    "MessageUrlInfo", "OAuthAppInfo", "UrlClickEvents",
   ]
+  reserved_names = concat(local.table_names, ["AssignedIPAddresses", "DeviceFromIP", "FileProfile", "SeenBy"])
 }
 
 # ---- gather -------------------------------------------------------------------------------------
@@ -91,6 +100,7 @@ locals {
         can(keys(p)) && length(setsubtract(try(keys(p), []), local.parameter_keys)) > 0 ? "${f.file}: parameters[${i}] has unknown key(s) ${join(", ", sort(setsubtract(try(keys(p), []), local.parameter_keys)))}; allowed: ${join(", ", local.parameter_keys)}" : "",
         can(keys(p)) && !can(regex(local.identifier_pattern, p.name)) ? "${f.file}: parameters[${i}].name must be a Kusto name: letters, numbers and underscores, not starting with a number" : "",
         can(keys(p)) && !contains(local.parameter_types, try(lower(tostring(p.type)), "")) ? "${f.file}: parameters[${i}].type must be a Kusto scalar type, one of ${join(", ", local.parameter_types)}" : "",
+        can(keys(p)) && try(lower(tostring(p.type)), "") == "string" && try(p.default, null) != null && !can(regex("^(\".*\"|'.*')$", tostring(p.default))) ? "${f.file}: parameters[${i}].default is text, so give it KQL's own quotes, such as \"'x'\" in YAML; Graph refuses it bare" : "",
         can(keys(p)) && try(p.default, null) != null && !can(tostring(p.default)) ? "${f.file}: parameters[${i}].default must be a single value, written as the function's signature would write it" : "",
       ])
     ])
@@ -130,6 +140,22 @@ locals {
   ))
 }
 
+# ---- work around the beta API ----------------------------------------------------------------------
+locals {
+  # Graph beta checks a function's KQL without knowing the tables or the function's parameters, and
+  # refuses any name it cannot place. It does place a table written table('Name'), so a let line gives
+  # each table that name. With a table that does not exist in the union, Graph no longer knows every
+  # column, so it takes a parameter for a column and lets it through; isfuzzy leaves that table out
+  # when the function runs. A table the body defines for itself is left alone.
+  let_lines = {
+    for k, f in local.functions : k => !var.graph_save_workaround ? [] : [
+      for t in sort(distinct(concat(local.table_names, var.additional_tables))) :
+      length(try(concat(f.raw.parameters, []), [])) > 0 ? "let ${t} = union isfuzzy=true table('LdoNoSuchTable'), table('${t}');" : "let ${t} = table('${t}');"
+      if try(length(regexall("(^|[^A-Za-z0-9_'\".])${t}($|[^A-Za-z0-9_'\"])", f.raw.body)) > 0 && length(regexall("(^|[^A-Za-z0-9_])let\\s+${t}\\s*=", f.raw.body)) == 0, false)
+    ]
+  }
+}
+
 # ---- normalise -----------------------------------------------------------------------------------
 locals {
   # Description and path are always sent, as empty text when unset: Graph updates with PATCH, which
@@ -142,8 +168,12 @@ locals {
       name        = try(tostring(f.raw.name), k)
       description = try(coalesce(tostring(f.raw.description)), "")
       path        = try(coalesce(tostring(f.raw.path)), f.folder)
-      body        = try(trimspace(tostring(f.raw.body)), "")
-      isShared    = true
+      body = join("\n", concat(
+        length(local.let_lines[k]) > 0 ? ["// Added by Terraform so that Graph saves this function: see the module's README."] : [],
+        local.let_lines[k],
+        [try(trimspace(tostring(f.raw.body)), "")],
+      ))
+      isShared = true
       inputParameters = [
         for p in try(concat(f.raw.parameters, []), []) : {
           for pk, pv in {

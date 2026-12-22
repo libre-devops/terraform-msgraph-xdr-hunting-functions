@@ -1,3 +1,19 @@
+variable "additional_tables" {
+  description = <<DESC
+Tables your functions query that are not advanced hunting's own, such as Microsoft Sentinel's
+SecurityIncident or a custom table. Graph refuses a function that names a table the module does not
+know, because graph_save_workaround then adds no line for it.
+DESC
+  type        = list(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for t in var.additional_tables : can(regex("^[A-Za-z_][A-Za-z0-9_]*$", t))])
+    error_message = "Each additional_tables entry must be a table name: letters, numbers and underscores, not starting with a number."
+  }
+}
+
 variable "api_version" {
   description = <<DESC
 Microsoft Graph API version for every saved function call. Saved hunting functions are beta only,
@@ -36,6 +52,17 @@ at plan time, and the plan names each file that fails. Null reads no directory.
 DESC
   type        = string
   default     = null
+}
+
+variable "graph_save_workaround" {
+  description = <<DESC
+Puts a let line above each function's KQL for every table it uses, so that Graph beta saves it. Graph
+otherwise refuses any function that uses a table or a parameter. The KQL itself is not changed. Set
+false once Microsoft fixes this.
+DESC
+  type        = bool
+  default     = true
+  nullable    = false
 }
 
 variable "retry_error_message_regex" {

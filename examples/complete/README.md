@@ -50,7 +50,17 @@ module "hunting_functions" {
       KQL
       metadata = { owner = "soc-engineering" }
     }
+    "ldo-incidents-by-status" = {
+      name        = "LdoIncidentsByStatus"
+      description = "Microsoft Sentinel incidents, counted by status and severity."
+      path        = "triage"
+      body        = "SecurityIncident | summarize arg_max(TimeGenerated, Status, Severity) by IncidentNumber | summarize Incidents = count() by Status, Severity"
+    }
   }
+
+  # Tables beyond advanced hunting's own.
+  additional_tables     = ["SecurityIncident"]
+  graph_save_workaround = true
 
   api_version               = "beta"
   retry_error_message_regex = ["TooManyRequests"]
