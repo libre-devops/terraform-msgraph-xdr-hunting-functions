@@ -186,3 +186,14 @@ locals {
     } if length(local.function_violations[k]) == 0 && length(local.functions_by_key[k]) == 1
   }
 }
+
+# The provider looks for these in every answer from Graph. An expression that also fits one that worked
+# would send the call again, so each has to come after a status of 400 or more. One that names the
+# RESPONSE itself is used as it is.
+locals {
+  retry_expressions = [
+    for expression in coalesce(var.retry_error_message_regex, []) :
+    strcontains(expression, "RESPONSE") ? expression : "(?s)RESPONSE [45][0-9]{2}: .*(?:${expression})"
+  ]
+  retry = length(local.retry_expressions) == 0 ? null : { error_message_regex = local.retry_expressions }
+}

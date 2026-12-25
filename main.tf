@@ -31,7 +31,7 @@ resource "msgraph_resource" "this" {
     resource_id   = "resourceId"
   }
 
-  retry = var.retry_error_message_regex == null ? null : { error_message_regex = var.retry_error_message_regex }
+  retry = local.retry
 
   timeouts {
     create = var.timeouts.create
